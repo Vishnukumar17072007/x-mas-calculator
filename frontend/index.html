@@ -150,6 +150,17 @@
     }
     .voice-icon-btn::after { inset: 2px; border-radius: 9px; background: #17362e; }
     .voice-icon-btn.active { color: #ffd166; border-color: rgba(255, 209, 102, .38); }
+    .voice-mode-btn {
+      min-height: 36px; padding: 0 9px; flex-shrink: 0; border-radius: 11px;
+      background: #17362e; border: 1px solid rgba(255,255,255,.1); color: #9eb0cc;
+      font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+    }
+    .voice-mode-btn::after { inset: 2px; border-radius: 9px; background: #17362e; }
+    .voice-mode-btn.active {
+      color: #6ee7b7; border-color: rgba(52, 211, 153, .55);
+      box-shadow: 0 0 12px rgba(52, 211, 153, .22);
+    }
+    .voice-mode-btn.active::after { background: #114334; }
     .voice-status { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .voice-label {
       font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
@@ -349,13 +360,31 @@
         .replace(/\.+$/g, '')
         .trim();
 
-      // Direct voice commands.
+      // Direct voice commands & step-by-step button/operation commands.
       if (/^(?:clear|reset|delete|erase)\s+(?:the\s+)?history$/.test(text)) return { type: 'clearHistory' };
       if (/^(?:clear|all\s+clear|ac|reset|clear\s+all|clear\s+screen|start\s+over)$/.test(text)) return { type: 'clear' };
       if (/^(?:backspace|delete|delete\s+last|undo|erase|go\s+back|remove\s+last)$/.test(text)) return { type: 'backspace' };
       if (/^(?:repeat|say\s+again|read\s+(?:the\s+)?(?:result|answer|display)|what\s+is\s+(?:the\s+)?(?:result|answer))$/.test(text)) return { type: 'repeat' };
-      if (/^(?:stop|stop\s+listening|cancel|quiet|mute|never\s+mind)$/.test(text)) return { type: 'stop' };
+      if (/^(?:stop|stop\s+listening|cancel|quiet|mute|never\s+mind|turn\s+off(?:\s+mic)?)$/.test(text)) return { type: 'stop' };
       if (/^(?:help|commands|what\s+can\s+i\s+say|examples)$/.test(text)) return { type: 'help' };
+      if (/^(?:equals?|calculate|compute|evaluate|solve|go|done|submit|enter|answer|result)$/.test(text)) return { type: 'equals' };
+
+      // Standalone unary operations applied to the current value.
+      if (/^(?:take\s+(?:the\s+)?)?(?:square\s+root|sqrt|root)$/.test(text)) return { type: 'special', op: 'sqrt' };
+      if (/^(?:square|square\s+it|x\s+squared|squared)$/.test(text)) return { type: 'special', op: 'square' };
+      if (/^(?:cube|cube\s+it|x\s+cubed|cubed)$/.test(text)) return { type: 'special', op: 'cube' };
+      if (/^(?:negate|flip\s+sign|change\s+sign|switch\s+sign|toggle\s+sign|plus\s+minus|make\s+negative|invert\s+sign|opposite)$/.test(text)) return { type: 'special', op: 'sign' };
+      if (/^(?:percent|percentage|as\s+a\s+percent|divide\s+by\s+100)$/.test(text)) return { type: 'special', op: 'percent' };
+
+      // Standalone operators & input tokens for step-by-step voice direction.
+      if (/^(?:plus|add|\+)$/.test(text)) return { type: 'operator', op: '+' };
+      if (/^(?:minus|subtract|take\s+away|\-)$/.test(text)) return { type: 'operator', op: '-' };
+      if (/^(?:times|multiply|multiplied\s+by|x|\*)$/.test(text)) return { type: 'operator', op: '*' };
+      if (/^(?:divide|divided\s+by|over|\/)$/.test(text)) return { type: 'operator', op: '/' };
+      if (/^(?:power|to\s+the\s+power\s+of|raised\s+to|exponent|caret|\^)$/.test(text)) return { type: 'operator', op: '^' };
+      if (/^(?:open\s+parenthesis|open\s+paren|left\s+parenthesis|left\s+paren|open\s+bracket|\()$/.test(text)) return { type: 'operator', op: '(' };
+      if (/^(?:close\s+parenthesis|close\s+paren|right\s+parenthesis|right\s+paren|close\s+bracket|\))$/.test(text)) return { type: 'operator', op: ')' };
+      if (/^(?:point|dot|decimal|decimal\s+point|\.)$/.test(text)) return { type: 'operator', op: '.' };
 
       // Normalize spoken decimal points between digits before word conversion.
       text = text.replace(/(\d+)\s+(?:point|dot)\s+(\d+)/g, '$1.$2');
@@ -363,6 +392,11 @@
       text = wordsToNumbers(text);
       // Re-join any remaining "2 point 5" cases.
       text = text.replace(/(\d+)\s+(?:point|dot)\s+(\d+)/g, '$1.$2');
+
+      // Standalone number (e.g., "25", "twenty five", "negative 5", "3.14") for step-by-step direction.
+      if (/^(?:negative\s+)?\d+(?:\.\d+)?$/.test(text)) {
+        return { type: 'number', value: text.replace(/^negative\s+/, '-') };
+      }
 
       // Remember if the user explicitly started with "negative" (so we don't chain it).
       const startsWithNegativeWord = /^negative\b/.test(text);
@@ -414,6 +448,11 @@
       // Remove spaces and check validity.
       let expr = text.replace(/\s+/g, '');
 
+      // Support incomplete trailing-operator expressions like "25 plus" so users can continue speaking.
+      if (/^[0-9+\-*/().%^]+$/.test(expr) && /[+\-*/^]$/.test(expr)) {
+        return { type: 'append', expression: expr };
+      }
+
       // Support chaining onto current result: e.g., saying "times 3" or "plus 10".
       const hasDisplay = currentDisplay && currentDisplay !== '0' && /^-?\d+(\.\d+)?$/.test(currentDisplay);
       if (hasDisplay && /^[+*/^]/.test(expr)) {
@@ -431,9 +470,11 @@
 
     const VOICE_SAMPLES = [
       '25 plus 17',
+      'plus',
+      'equals',
+      'square root',
+      'flip sign',
       '15 percent of 200',
-      'square root of 144',
-      '12 squared',
       'clear'
     ];
 
@@ -442,6 +483,7 @@
     }
 
     const VOICE_PREF_KEY = 'christmas-calc-voice-reply';
+    const VOICE_CONTINUOUS_KEY = 'christmas-calc-voice-continuous';
 
     function App() {
       const [display, setDisplay] = useState('0');
@@ -466,20 +508,46 @@
           return true;
         }
       });
+      const [continuousMode, setContinuousMode] = useState(() => {
+        try {
+          return localStorage.getItem(VOICE_CONTINUOUS_KEY) === 'true';
+        } catch {
+          return false;
+        }
+      });
       const [showVoiceHelp, setShowVoiceHelp] = useState(false);
       const [commandInput, setCommandInput] = useState('');
 
       const recognitionRef = useRef(null);
       const displayRef = useRef(display);
+      const expressionRef = useRef(expression);
+      const justEvaluatedRef = useRef(justEvaluated);
+      const continuousModeRef = useRef(continuousMode);
+      const wantListeningRef = useRef(false);
+      const restartTimerRef = useRef(null);
+      const ignoreUntilRef = useRef(0);
       const processCommandRef = useRef(null);
+      const startRecognitionRef = useRef(null);
 
-      useEffect(() => {
-        displayRef.current = display;
-      }, [display]);
+      useEffect(() => { displayRef.current = display; }, [display]);
+      useEffect(() => { expressionRef.current = expression; }, [expression]);
+      useEffect(() => { justEvaluatedRef.current = justEvaluated; }, [justEvaluated]);
+      useEffect(() => { continuousModeRef.current = continuousMode; }, [continuousMode]);
 
       useEffect(() => {
         try { localStorage.setItem(VOICE_PREF_KEY, String(voiceReplyEnabled)); } catch {}
       }, [voiceReplyEnabled]);
+
+      useEffect(() => {
+        try { localStorage.setItem(VOICE_CONTINUOUS_KEY, String(continuousMode)); } catch {}
+      }, [continuousMode]);
+
+      const clearRestartTimer = useCallback(() => {
+        if (restartTimerRef.current) {
+          clearTimeout(restartTimerRef.current);
+          restartTimerRef.current = null;
+        }
+      }, []);
 
       const speak = useCallback((text) => {
         if (!voiceReplyEnabled || !ttsSupported) return;
@@ -487,128 +555,185 @@
           window.speechSynthesis.cancel();
           const utterance = new SpeechSynthesisUtterance(text);
           utterance.lang = 'en-US';
-          utterance.rate = 1.05;
+          utterance.rate = 1.08;
           utterance.pitch = 1.0;
-          utterance.onstart = () => setVoiceState('speaking');
-          utterance.onend = () => setVoiceState(prev => (prev === 'speaking' ? 'idle' : prev));
-          utterance.onerror = () => setVoiceState(prev => (prev === 'speaking' ? 'idle' : prev));
+          utterance.onstart = () => {
+            ignoreUntilRef.current = Infinity;
+            setVoiceState('speaking');
+          };
+          const finish = () => {
+            ignoreUntilRef.current = Date.now() + 350;
+            setVoiceState(wantListeningRef.current ? 'listening' : 'idle');
+          };
+          utterance.onend = finish;
+          utterance.onerror = finish;
           window.speechSynthesis.speak(utterance);
         } catch {}
       }, [voiceReplyEnabled, ttsSupported]);
 
       const stopListening = useCallback(() => {
+        wantListeningRef.current = false;
+        clearRestartTimer();
         const rec = recognitionRef.current;
+        recognitionRef.current = null;
         if (rec) {
           try { rec.stop(); } catch {}
-          recognitionRef.current = null;
         }
         setVoiceState(prev => (prev === 'listening' ? 'idle' : prev));
-      }, []);
+      }, [clearRestartTimer]);
 
       const clear = useCallback(() => {
+        expressionRef.current = '';
+        displayRef.current = '0';
+        justEvaluatedRef.current = false;
         setDisplay('0'); setExpression(''); setMessage(''); setJustEvaluated(false);
       }, []);
 
       const append = useCallback((value) => {
         setMessage('');
-        setExpression(prev => {
-          let next = prev;
-          if (justEvaluated) {
-            next = /[0-9.]/.test(value) ? '' : prev;
-            setJustEvaluated(false);
+        let next = expressionRef.current;
+        if (justEvaluatedRef.current) {
+          next = /[0-9.]/.test(value) ? '' : next;
+          justEvaluatedRef.current = false;
+          setJustEvaluated(false);
+        }
+        if (value === '.') {
+          const current = next.split(/[+\-*/()^]/).pop();
+          if (current.includes('.')) return next;
+          if (!current) next += '0';
+        }
+        if (value.length === 1 && /[+\-*/^]/.test(value)) {
+          if (!next && value !== '-') {
+            if (displayRef.current && displayRef.current !== '0') next = displayRef.current;
+            else return next;
           }
-          if (value === '.') {
-            const current = next.split(/[+\-*/()]/).pop();
-            if (current.includes('.')) return next;
-            if (!current) next += '0';
-          }
-          if (/[+\-*/]/.test(value)) {
-            if (!next && value !== '-') return next;
-            if (/[+\-*/]$/.test(next)) next = next.slice(0, -1);
-          }
-          next += value;
-          setDisplay(next || '0');
-          return next;
-        });
-      }, [justEvaluated]);
+          if (/[+\-*/^]$/.test(next)) next = next.slice(0, -1);
+        }
+        next += value;
+        expressionRef.current = next;
+        displayRef.current = next || '0';
+        setExpression(next);
+        setDisplay(next || '0');
+        return next;
+      }, []);
 
       const run = useCallback(() => {
-        try {
-          const result = calculate(expression || display);
-          const shown = expression || display;
-          setHistory(prev => [{ expression: shown, result }, ...prev].slice(0, 8));
-          setExpression(result); setDisplay(result); setMessage(''); setJustEvaluated(true);
-        } catch (error) { setMessage(error.message); }
-      }, [expression, display]);
+        const shown = expressionRef.current || displayRef.current;
+        const result = calculate(shown);
+        setHistory(prev => [{ expression: shown, result }, ...prev].slice(0, 8));
+        expressionRef.current = result;
+        displayRef.current = result;
+        justEvaluatedRef.current = true;
+        setExpression(result); setDisplay(result); setMessage(''); setJustEvaluated(true);
+        return { shown, result };
+      }, []);
+
+      const handleRunClick = useCallback(() => {
+        try { run(); } catch (error) { setMessage(error.message); }
+      }, [run]);
 
       const backspace = useCallback(() => {
-        setMessage(''); setJustEvaluated(false);
-        setExpression(prev => {
-          const next = prev.slice(0, -1);
-          setDisplay(next || '0');
-          return next;
-        });
+        setMessage('');
+        justEvaluatedRef.current = false;
+        setJustEvaluated(false);
+        const next = expressionRef.current.slice(0, -1);
+        expressionRef.current = next;
+        displayRef.current = next || '0';
+        setExpression(next);
+        setDisplay(next || '0');
+        return next;
+      }, []);
+
+      const applySpecial = useCallback((type) => {
+        setMessage('');
+        const current = expressionRef.current || displayRef.current;
+        let result;
+        if (type === 'sqrt') {
+          const n = Number(calculate(current));
+          if (!Number.isFinite(n) || n < 0) throw new Error('Square root requires a non-negative number.');
+          result = Math.sqrt(n);
+        } else if (type === 'square') {
+          const n = Number(calculate(current));
+          if (!Number.isFinite(n)) throw new Error('Enter a valid number.');
+          result = n * n;
+        } else if (type === 'cube') {
+          const n = Number(calculate(current));
+          if (!Number.isFinite(n)) throw new Error('Enter a valid number.');
+          result = n * n * n;
+        } else if (type === 'sign') {
+          const n = Number(calculate(current));
+          if (!Number.isFinite(n)) throw new Error('Enter a valid number.');
+          result = -n;
+        } else if (type === 'percent') {
+          result = Number(calculate(current)) / 100;
+        }
+        if (!Number.isFinite(result)) throw new Error('Result is outside the supported range.');
+        const formatted = Number.parseFloat(result.toPrecision(12)).toString();
+        expressionRef.current = formatted;
+        displayRef.current = formatted;
+        justEvaluatedRef.current = true;
+        setExpression(formatted); setDisplay(formatted); setJustEvaluated(true);
+        return formatted;
       }, []);
 
       const special = useCallback((type) => {
-        setMessage('');
-        const current = expression || display;
-        try {
-          let result;
-          if (type === 'sqrt') {
-            const n = Number(current);
-            if (!Number.isFinite(n) || n < 0) throw new Error('Square root requires a non-negative number.');
-            result = Math.sqrt(n);
-          } else if (type === 'square') {
-            const n = Number(current);
-            if (!Number.isFinite(n)) throw new Error('Enter a valid number.');
-            result = n * n;
-          } else if (type === 'sign') {
-            const n = Number(current);
-            if (!Number.isFinite(n)) throw new Error('Enter a valid number.');
-            result = -n;
-          } else if (type === 'percent') {
-            result = Number(calculate(current)) / 100;
-          }
-          if (!Number.isFinite(result)) throw new Error('Result is outside the supported range.');
-          const formatted = Number.parseFloat(result.toPrecision(12)).toString();
-          setExpression(formatted); setDisplay(formatted); setJustEvaluated(true);
-        } catch (error) { setMessage(error.message); }
-      }, [expression, display]);
+        try { applySpecial(type); } catch (error) { setMessage(error.message); }
+      }, [applySpecial]);
+
+      const OP_NAMES = {
+        '+': 'plus',
+        '-': 'minus',
+        '*': 'times',
+        '/': 'divide',
+        '^': 'power',
+        '(': 'open bracket',
+        ')': 'close bracket',
+        '.': 'point'
+      };
+      const SPECIAL_NAMES = {
+        sqrt: 'Square root',
+        square: 'Squared',
+        cube: 'Cubed',
+        sign: 'Sign flipped',
+        percent: 'Percent'
+      };
 
       const processVoiceCommand = useCallback((transcript) => {
         try {
+          const setIdleOrListening = () => {
+            setVoiceState(wantListeningRef.current ? 'listening' : 'idle');
+          };
           const parsed = parseVoiceCommand(transcript, displayRef.current);
           if (parsed.type === 'empty') {
-            setVoiceState('idle');
-            setVoiceText('Didn’t catch that. Try “25 plus 17”.');
+            setIdleOrListening();
+            setVoiceText('Didn’t catch that. Try “25”, “plus”, or “equals”.');
             return;
           }
           if (parsed.type === 'clear') {
             clear();
-            setVoiceState('idle');
+            setIdleOrListening();
             setVoiceText('Cleared.');
             speak('Cleared');
             return;
           }
           if (parsed.type === 'clearHistory') {
             setHistory([]);
-            setVoiceState('idle');
+            setIdleOrListening();
             setVoiceText('History cleared.');
             speak('History cleared');
             return;
           }
           if (parsed.type === 'backspace') {
-            backspace();
-            setVoiceState('idle');
-            setVoiceText('Deleted last character.');
+            const next = backspace();
+            setIdleOrListening();
+            setVoiceText(next ? `Deleted → ${next}` : 'Deleted.');
             speak('Deleted');
             return;
           }
           if (parsed.type === 'repeat') {
-            setVoiceState('idle');
+            setIdleOrListening();
             setVoiceText(`Current value: ${displayRef.current}`);
-            speak(`The current value is ${displayRef.current}`);
+            speak(`${displayRef.current}`);
             return;
           }
           if (parsed.type === 'stop') {
@@ -622,90 +747,169 @@
           }
           if (parsed.type === 'help') {
             setShowVoiceHelp(true);
-            setVoiceState('idle');
-            setVoiceText('Try: “25 plus 17”, “15 percent of 200”, or “clear”.');
-            speak('Try saying 25 plus 17, 15 percent of 200, square root of 144, or clear.');
+            setIdleOrListening();
+            setVoiceText('Say “25”, “plus”, “17”, “equals”, “square root”, or “clear”.');
+            speak('Say numbers and operations like 25, plus, 17, equals, or square root.');
+            return;
+          }
+          if (parsed.type === 'equals') {
+            const { shown, result } = run();
+            setHistory(prev => [{ ...prev[0], voice: true }, ...prev.slice(1)]);
+            setIdleOrListening();
+            setVoiceText(`${shown} = ${result}`);
+            speak(`${result}`);
+            return;
+          }
+          if (parsed.type === 'special') {
+            const prevExpr = expressionRef.current || displayRef.current;
+            const formatted = applySpecial(parsed.op);
+            const label = SPECIAL_NAMES[parsed.op] || parsed.op;
+            setHistory(prev => [{ expression: `${label}(${prevExpr})`, result: formatted, voice: true }, ...prev].slice(0, 8));
+            setIdleOrListening();
+            setVoiceText(`${label} → ${formatted}`);
+            speak(`${formatted}`);
+            return;
+          }
+          if (parsed.type === 'operator') {
+            const next = append(parsed.op);
+            setIdleOrListening();
+            const spoken = OP_NAMES[parsed.op] || parsed.op;
+            setVoiceText(`“${transcript}” → ${next || 'Ready'}`);
+            if (!continuousModeRef.current) speak(spoken);
+            return;
+          }
+          if (parsed.type === 'number') {
+            let next;
+            if (justEvaluatedRef.current || !expressionRef.current || expressionRef.current === '0') {
+              next = parsed.value;
+              expressionRef.current = next;
+              displayRef.current = next;
+              justEvaluatedRef.current = false;
+              setExpression(next);
+              setDisplay(next);
+              setJustEvaluated(false);
+              setMessage('');
+            } else if (parsed.value.startsWith('-') && /[+\-*/^(]$/.test(expressionRef.current)) {
+              next = expressionRef.current + `(${parsed.value})`;
+              expressionRef.current = next;
+              displayRef.current = next;
+              setExpression(next);
+              setDisplay(next);
+              setMessage('');
+            } else {
+              next = append(parsed.value);
+            }
+            setIdleOrListening();
+            setVoiceText(`Entered ${parsed.value} → ${next}`);
+            return;
+          }
+          if (parsed.type === 'append') {
+            const next = append(parsed.expression);
+            setIdleOrListening();
+            setVoiceText(`“${transcript}” → ${next}`);
             return;
           }
           if (parsed.type === 'unknown') {
-            setVoiceState('error');
+            setVoiceState(wantListeningRef.current ? 'listening' : 'error');
             setVoiceText(`Couldn’t understand: “${transcript}”`);
-            speak('Sorry, I did not understand that calculation.');
+            if (!continuousModeRef.current) speak('Sorry, I did not understand that command.');
             return;
           }
           if (parsed.type === 'calculate') {
             const result = calculate(parsed.expression);
             setHistory(prev => [{ expression: parsed.expression, result, voice: true }, ...prev].slice(0, 8));
+            expressionRef.current = result;
+            displayRef.current = result;
+            justEvaluatedRef.current = true;
             setExpression(result);
             setDisplay(result);
             setMessage('');
             setJustEvaluated(true);
-            setVoiceState('idle');
+            setIdleOrListening();
             setVoiceText(`“${transcript}” → ${parsed.expression} = ${result}`);
-            speak(`The answer is ${result}`);
+            speak(`${result}`);
           }
         } catch (error) {
           setMessage(error.message);
-          setVoiceState('error');
+          setVoiceState(wantListeningRef.current ? 'listening' : 'error');
           setVoiceText(error.message);
           speak(error.message);
         }
-      }, [clear, backspace, stopListening, speak, ttsSupported]);
+      }, [clear, backspace, stopListening, speak, ttsSupported, run, applySpecial, append]);
 
       useEffect(() => {
         processCommandRef.current = processVoiceCommand;
       }, [processVoiceCommand]);
 
-      const toggleListening = useCallback(() => {
-        if (voiceState === 'listening') {
-          stopListening();
-          setVoiceText('Stopped listening.');
-          return;
-        }
+      const startRecognition = useCallback(() => {
         const Ctor = getSpeechRecognitionCtor();
         if (!Ctor) {
           setVoiceState('error');
           setVoiceText('Speech recognition isn’t supported in this browser.');
           setShowVoiceHelp(true);
+          wantListeningRef.current = false;
           return;
+        }
+        clearRestartTimer();
+        if (recognitionRef.current) {
+          try { recognitionRef.current.abort(); } catch {}
+          recognitionRef.current = null;
         }
         if (ttsSupported) {
           try { window.speechSynthesis.cancel(); } catch {}
         }
         try {
+          const isContinuous = continuousModeRef.current;
           const recognition = new Ctor();
           recognition.lang = 'en-US';
           recognition.interimResults = true;
           recognition.maxAlternatives = 1;
-          recognition.continuous = false;
+          recognition.continuous = isContinuous;
 
-          let finalTranscript = '';
+          let lastProcessedIndex = -1;
 
           recognition.onstart = () => {
             setVoiceState('listening');
-            setVoiceText('Listening… try “15 percent of 200”');
+            setVoiceText(
+              isContinuous
+                ? 'Auto listening… say “25”, “plus”, “17”, “equals”'
+                : 'Listening… say an operation or full expression'
+            );
           };
 
           recognition.onresult = (event) => {
+            // Ignore microphone input while spoken reply plays (prevents speaker echo loop).
+            if (Date.now() < ignoreUntilRef.current) return;
+
             let interim = '';
             for (let i = event.resultIndex; i < event.results.length; i += 1) {
-              const chunk = event.results[i][0].transcript;
-              if (event.results[i].isFinal) {
-                finalTranscript += chunk;
+              const result = event.results[i];
+              const chunk = (result[0] && result[0].transcript) || '';
+              if (result.isFinal) {
+                if (i <= lastProcessedIndex) continue;
+                lastProcessedIndex = i;
+                const finalText = chunk.trim();
+                if (!finalText) continue;
+                if (!isContinuous) {
+                  wantListeningRef.current = false;
+                  recognitionRef.current = null;
+                  try { recognition.stop(); } catch {}
+                }
+                processCommandRef.current(finalText);
               } else {
                 interim += chunk;
               }
             }
-            const shown = (finalTranscript || interim).trim();
-            if (shown) setVoiceText(`Heard: “${shown}”`);
-            if (finalTranscript.trim()) {
-              recognitionRef.current = null;
-              try { recognition.stop(); } catch {}
-              processCommandRef.current(finalTranscript.trim());
+            if (interim.trim()) {
+              setVoiceText(`Heard: “${interim.trim()}”`);
             }
           };
 
           recognition.onerror = (event) => {
+            if (event.error === 'aborted') return;
+            if (event.error === 'no-speech' && isContinuous && wantListeningRef.current) {
+              return;
+            }
             recognitionRef.current = null;
             const errMap = {
               'not-allowed': 'Microphone access denied. Allow mic permission in browser settings.',
@@ -714,9 +918,8 @@
               'audio-capture': 'No microphone found on this device.',
               'network': 'Speech service needs an internet connection.'
             };
-            if (event.error === 'aborted') {
-              setVoiceState('idle');
-              return;
+            if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(event.error)) {
+              wantListeningRef.current = false;
             }
             setVoiceState('error');
             setVoiceText(errMap[event.error] || `Voice error: ${event.error}`);
@@ -725,6 +928,15 @@
           recognition.onend = () => {
             if (recognitionRef.current === recognition) {
               recognitionRef.current = null;
+            }
+            if (wantListeningRef.current && continuousModeRef.current) {
+              restartTimerRef.current = setTimeout(() => {
+                if (wantListeningRef.current && continuousModeRef.current && startRecognitionRef.current) {
+                  startRecognitionRef.current();
+                }
+              }, 300);
+            } else {
+              wantListeningRef.current = false;
               setVoiceState(prev => (prev === 'listening' ? 'idle' : prev));
             }
           };
@@ -733,13 +945,45 @@
           recognition.start();
         } catch (error) {
           recognitionRef.current = null;
+          wantListeningRef.current = false;
           setVoiceState('error');
           setVoiceText('Could not start microphone.');
         }
-      }, [voiceState, stopListening, ttsSupported]);
+      }, [clearRestartTimer, ttsSupported]);
+
+      useEffect(() => {
+        startRecognitionRef.current = startRecognition;
+      }, [startRecognition]);
+
+      const toggleListening = useCallback(() => {
+        if (voiceState === 'listening' || wantListeningRef.current) {
+          stopListening();
+          setVoiceText('Stopped listening.');
+          return;
+        }
+        wantListeningRef.current = true;
+        startRecognition();
+      }, [voiceState, stopListening, startRecognition]);
+
+      const toggleContinuousMode = useCallback(() => {
+        setContinuousMode(prev => {
+          const next = !prev;
+          continuousModeRef.current = next;
+          if (wantListeningRef.current) {
+            startRecognition();
+          } else {
+            setVoiceText(next
+              ? 'Auto mode on — tap mic to direct operations continuously'
+              : 'Single-shot mode — tap mic for one command');
+          }
+          return next;
+        });
+      }, [startRecognition]);
 
       useEffect(() => {
         return () => {
+          wantListeningRef.current = false;
+          clearRestartTimer();
           if (recognitionRef.current) {
             try { recognitionRef.current.abort(); } catch {}
           }
@@ -747,7 +991,7 @@
             try { window.speechSynthesis.cancel(); } catch {}
           }
         };
-      }, []);
+      }, [clearRestartTimer]);
 
       const handleCommandSubmit = useCallback((event) => {
         event.preventDefault();
@@ -763,7 +1007,7 @@
         const key = event.key;
         if (/^[0-9.]$/.test(key)) { event.preventDefault(); append(key); }
         else if (['+', '-', '*', '/', '(', ')', '%', '^'].includes(key)) { event.preventDefault(); append(key); }
-        else if (key === 'Enter' || key === '=') { event.preventDefault(); run(); }
+        else if (key === 'Enter' || key === '=') { event.preventDefault(); handleRunClick(); }
         else if (key === 'Backspace') { event.preventDefault(); backspace(); }
         else if (key === 'Escape') {
           event.preventDefault();
@@ -772,7 +1016,7 @@
         }
         else if (key === 'Delete') { event.preventDefault(); clear(); }
         else if (key === 'v' || key === 'V') { event.preventDefault(); toggleListening(); }
-      }, [append, run, backspace, clear, voiceState, stopListening, toggleListening]);
+      }, [append, handleRunClick, backspace, clear, voiceState, stopListening, toggleListening]);
 
       useEffect(() => {
         window.addEventListener('keydown', handleKey);
@@ -809,7 +1053,7 @@
         { label: '±', action: () => special('sign'), cls: 'utility' },
         { label: '0', action: () => append('0'), cls: 'zero' },
         { label: '.', action: () => append('.') },
-        { label: '=', action: run, cls: 'equals' }
+        { label: '=', action: handleRunClick, cls: 'equals' }
       ];
 
       return (
@@ -851,13 +1095,25 @@
                 <div className="voice-status" aria-live="polite">
                   <div className={`voice-label ${voiceState}`}>
                     <span className="voice-dot" aria-hidden="true"></span>
-                    {voiceState === 'listening' ? 'Listening'
+                    {voiceState === 'listening' ? (continuousMode ? 'Auto Listening' : 'Listening')
                       : voiceState === 'speaking' ? 'Speaking'
                       : voiceState === 'error' ? 'Voice Notice'
-                      : 'Voice Assistant'}
+                      : (continuousMode ? 'Voice · Auto' : 'Voice Assistant')}
                   </div>
                   <div className="voice-text" title={voiceText}>{voiceText}</div>
                 </div>
+                {voiceSupported && (
+                  <button
+                    type="button"
+                    className={`voice-mode-btn ${continuousMode ? 'active' : ''}`}
+                    onClick={toggleContinuousMode}
+                    aria-label={continuousMode ? 'Disable continuous hands-free mode' : 'Enable continuous hands-free mode'}
+                    aria-pressed={continuousMode}
+                    title={continuousMode ? 'Continuous mode ON: keep speaking operations' : 'Continuous mode OFF: one command per tap'}
+                  >
+                    Auto
+                  </button>
+                )}
                 {ttsSupported && (
                   <button
                     type="button"
