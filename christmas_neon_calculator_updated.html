@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Calculator</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      padding: 24px; color: #f8fafc; font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 12% 12%, rgba(190, 35, 55, .28), transparent 30%),
+        radial-gradient(circle at 88% 82%, rgba(20, 120, 75, .25), transparent 34%),
+        linear-gradient(135deg, #071b18 0%, #102b25 48%, #190e1a 100%);
+    }
+    .app { width: min(100%, 440px); }
+    .heading { text-align: center; margin-bottom: 18px; }
+    .heading h1 { margin: 0; font-size: 28px; letter-spacing: 1px; }
+    .heading p { color: #9ba8c7; margin: 7px 0 0; font-size: 13px; }
+    .calculator {
+      padding: 22px; border: 1px solid rgba(255,255,255,.12); border-radius: 27px;
+      background: rgba(15, 38, 31, .90); backdrop-filter: blur(18px);
+      box-shadow: 0 25px 80px rgba(0,0,0,.48), 0 0 35px rgba(35,180,105,.16);
+      border-color: rgba(231, 196, 111, .22);
+    }
+    .screen {
+      min-height: 122px; padding: 18px 16px; margin-bottom: 18px; border-radius: 18px;
+      position: relative; isolation: isolate;
+      background: linear-gradient(145deg, #071b17, #12382d 65%, #0b211d);
+      border: 1px solid rgba(225, 190, 105, .22); display: flex; flex-direction: column;
+      justify-content: flex-end; align-items: flex-end; overflow: hidden;
+    }
+    .snowfall {
+      position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+      opacity: .82;
+      background-image:
+        radial-gradient(2px 2px at 8% 18%, rgba(255,255,255,.95) 98%, transparent),
+        radial-gradient(3px 3px at 22% 72%, rgba(255,255,255,.8) 98%, transparent),
+        radial-gradient(1.5px 1.5px at 42% 35%, rgba(255,255,255,.9) 98%, transparent),
+        radial-gradient(2px 2px at 62% 82%, rgba(255,255,255,.8) 98%, transparent),
+        radial-gradient(3px 3px at 78% 22%, rgba(255,255,255,.9) 98%, transparent),
+        radial-gradient(1.5px 1.5px at 92% 58%, rgba(255,255,255,.9) 98%, transparent);
+      background-size: 180px 130px;
+      animation: snow-drift 8s linear infinite;
+      mask-image: linear-gradient(to right, transparent, black 15%, black 85%, transparent);
+    }
+    .snowfall::before, .snowfall::after {
+      content: ""; position: absolute; inset: -60% -25%;
+      background-image:
+        radial-gradient(2px 2px at 12% 20%, #fff 98%, transparent),
+        radial-gradient(3px 3px at 34% 62%, rgba(255,255,255,.85) 98%, transparent),
+        radial-gradient(1.5px 1.5px at 58% 32%, #fff 98%, transparent),
+        radial-gradient(2px 2px at 82% 76%, rgba(255,255,255,.9) 98%, transparent);
+      background-size: 145px 115px;
+      animation: snow-sweep 7s linear infinite;
+    }
+    .snowfall::after {
+      opacity: .5; background-size: 105px 90px; animation-duration: 11s;
+      animation-delay: -4s;
+    }
+    @keyframes snow-drift {
+      from { background-position: 0 -130px; }
+      to { background-position: -180px 260px; }
+    }
+    @keyframes snow-sweep {
+      from { transform: translate(12%, -12%); }
+      to { transform: translate(-18%, 24%); }
+    }
+    .expression { width: 100%; min-height: 25px; color: #8995b6; text-align: right;
+      font-size: 15px; overflow-wrap: anywhere; }
+    .display { width: 100%; text-align: right; font-size: clamp(30px, 8vw, 42px);
+      font-weight: 650; letter-spacing: .5px; overflow-wrap: anywhere; }
+    .message { min-height: 18px; margin-top: 5px; color: #ff8eaa; font-size: 12px; }
+    .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+    button {
+      position: relative; isolation: isolate; overflow: hidden; border: 1px solid rgba(255,255,255,.08);
+      border-radius: 15px; min-height: 61px; color: #f5f7ff; cursor: pointer;
+      background: #193b31; font-size: 20px; font-weight: 600;
+      transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button::before {
+      content: ""; position: absolute; z-index: -1; inset: -60%;
+      background: conic-gradient(from 0deg, #00e5ff, #8b5cf6, #ff4d9d, #ffd166, #00e5ff);
+      opacity: 0; transition: opacity .2s ease; animation: spin 2.5s linear infinite;
+    }
+    button::after { content: ""; position: absolute; z-index: -1; inset: 2px; border-radius: 13px; background: #193b31; }
+    button:hover {
+      transform: translateY(-4px) scale(1.035); border-color: transparent;
+      box-shadow: 0 8px 24px rgba(0,229,255,.16), 0 0 18px rgba(255,77,157,.22);
+    }
+    button:hover::before { opacity: 1; }
+    button:active { transform: translateY(0) scale(.97); }
+    button:focus-visible { outline: 2px solid #67e8f9; outline-offset: 3px; }
+    .utility { color: #a8b6d8; background: #28463b; }
+    .utility::after { background: #28463b; }
+    .operator { color: #8be9ff; background: #174c43; }
+    .operator::after { background: #174c43; }
+    .operator::before { background: conic-gradient(#00e5ff, #2563eb, #00e5ff); }
+    .danger { color: #ff9bad; background: #54232c; }
+    .danger::after { background: #54232c; }
+    .equals { grid-column: span 2; color: #fff; border: 0;
+      background: linear-gradient(110deg, #b9273e, #1f8b59, #d5ad4f); }
+    .equals::after { background: linear-gradient(110deg, #b9273e, #1f8b59, #d5ad4f); }
+    .equals::before { background: conic-gradient(#fff, #4de4df, #e879f9, #fff); }
+    .zero { grid-column: span 2; }
+    .history { margin-top: 18px; padding: 14px 15px; border-radius: 16px;
+      background: rgba(5, 23, 18, .62); border: 1px solid rgba(255,255,255,.07); }
+    .history-head { display:flex; justify-content:space-between; align-items:center; }
+    .history h2 { margin: 0; font-size: 13px; color: #aab6d2; letter-spacing: .7px; text-transform: uppercase; }
+    .clear-history { min-height: auto; padding: 5px 9px; border-radius: 8px; font-size: 11px; color: #ff9bad; }
+    .history-list { max-height: 110px; overflow:auto; margin-top: 9px; }
+    .history-item { display:flex; justify-content:space-between; gap: 12px; padding: 6px 0;
+      color: #9ca9c8; font-size: 12px; border-bottom: 1px solid rgba(255,255,255,.05); }
+    .history-item strong { color: #e5eaff; font-weight: 600; }
+    .empty { color: #697694; font-size: 12px; padding: 8px 0 2px; }
+    .hint { text-align:center; color:#7582a2; font-size:11px; margin:15px 0 0; line-height:1.7; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 420px) {
+      body { padding: 14px; }
+      .calculator { padding: 16px; border-radius: 22px; }
+      .keys { gap: 8px; }
+      button { min-height: 56px; border-radius: 13px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useCallback } = React;
+
+    function calculate(source) {
+      const expression = source.replace(/\s+/g, '');
+      if (!expression) throw new Error('Enter a calculation first.');
+      if (!/^[0-9+\-*/().%]+$/.test(expression)) throw new Error('Invalid characters in expression.');
+      if (/[+\-*/.]$/.test(expression)) throw new Error('Complete the expression before calculating.');
+      // Percent is interpreted as a postfix percentage: 50% = 0.5.
+      const normalized = expression.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+      let result;
+      try {
+        result = Function('"use strict"; return (' + normalized + ')')();
+      } catch {
+        throw new Error('Invalid mathematical expression.');
+      }
+      if (typeof result !== 'number' || !Number.isFinite(result)) {
+        throw new Error('Cannot divide by zero or calculate an invalid value.');
+      }
+      return Number.parseFloat(result.toPrecision(12)).toString();
+    }
+
+    function App() {
+      const [display, setDisplay] = useState('0');
+      const [expression, setExpression] = useState('');
+      const [message, setMessage] = useState('');
+      const [history, setHistory] = useState([]);
+      const [justEvaluated, setJustEvaluated] = useState(false);
+
+      const clear = useCallback(() => {
+        setDisplay('0'); setExpression(''); setMessage(''); setJustEvaluated(false);
+      }, []);
+
+      const append = useCallback((value) => {
+        setMessage('');
+        setExpression(prev => {
+          let next = prev;
+          if (justEvaluated) {
+            next = /[0-9.]/.test(value) ? '' : prev;
+            setJustEvaluated(false);
+          }
+          if (value === '.') {
+            const current = next.split(/[+\-*/()]/).pop();
+            if (current.includes('.')) return next;
+            if (!current) next += '0';
+          }
+          if (/[+\-*/]/.test(value)) {
+            if (!next && value !== '-') return next;
+            if (/[+\-*/]$/.test(next)) next = next.slice(0, -1);
+          }
+          next += value;
+          setDisplay(next || '0');
+          return next;
+        });
+      }, [justEvaluated]);
+
+      const run = useCallback(() => {
+        try {
+          const result = calculate(expression || display);
+          const shown = expression || display;
+          setHistory(prev => [{ expression: shown, result }, ...prev].slice(0, 8));
+          setExpression(result); setDisplay(result); setMessage(''); setJustEvaluated(true);
+        } catch (error) { setMessage(error.message); }
+      }, [expression, display]);
+
+      const backspace = useCallback(() => {
+        setMessage(''); setJustEvaluated(false);
+        setExpression(prev => {
+          const next = prev.slice(0, -1);
+          setDisplay(next || '0');
+          return next;
+        });
+      }, []);
+
+      const special = useCallback((type) => {
+        setMessage('');
+        const current = expression || display;
+        try {
+          let result;
+          if (type === 'sqrt') {
+            const n = Number(current);
+            if (!Number.isFinite(n) || n < 0) throw new Error('Square root requires a non-negative number.');
+            result = Math.sqrt(n);
+          } else if (type === 'square') {
+            const n = Number(current);
+            if (!Number.isFinite(n)) throw new Error('Enter a valid number.');
+            result = n * n;
+          } else if (type === 'sign') {
+            const n = Number(current);
+            if (!Number.isFinite(n)) throw new Error('Enter a valid number.');
+            result = -n;
+          } else if (type === 'percent') {
+            result = Number(calculate(current)) / 100;
+          }
+          if (!Number.isFinite(result)) throw new Error('Result is outside the supported range.');
+          const formatted = Number.parseFloat(result.toPrecision(12)).toString();
+          setExpression(formatted); setDisplay(formatted); setJustEvaluated(true);
+        } catch (error) { setMessage(error.message); }
+      }, [expression, display]);
+
+      const handleKey = useCallback((event) => {
+        const key = event.key;
+        if (/^[0-9.]$/.test(key)) { event.preventDefault(); append(key); }
+        else if (['+', '-', '*', '/', '(', ')', '%'].includes(key)) { event.preventDefault(); append(key); }
+        else if (key === 'Enter' || key === '=') { event.preventDefault(); run(); }
+        else if (key === 'Backspace') { event.preventDefault(); backspace(); }
+        else if (key === 'Escape' || key === 'Delete') { event.preventDefault(); clear(); }
+      }, [append, run, backspace, clear]);
+
+      useEffect(() => {
+        window.addEventListener('keydown', handleKey);
+        return () => window.removeEventListener('keydown', handleKey);
+      }, [handleKey]);
+
+      const parenthesisBalance =
+        (expression.match(/\(/g) || []).length - (expression.match(/\)/g) || []).length;
+
+      const buttons = [
+        { label: 'AC', action: clear, cls: 'danger' },
+        { label: '⌫', action: backspace, cls: 'utility', aria: 'Backspace' },
+        { label: '%', action: () => append('%'), cls: 'utility' },
+        { label: '÷', action: () => append('/'), cls: 'operator' },
+        { label: '√', action: () => special('sqrt'), cls: 'utility' },
+        { label: 'x²', action: () => special('square'), cls: 'utility' },
+        {
+          label: parenthesisBalance > 0 ? ')' : '(',
+          action: () => append(parenthesisBalance > 0 ? ')' : '('),
+          cls: 'utility'
+        },
+        { label: '×', action: () => append('*'), cls: 'operator' },
+        { label: '7', action: () => append('7') },
+        { label: '8', action: () => append('8') },
+        { label: '9', action: () => append('9') },
+        { label: '−', action: () => append('-'), cls: 'operator' },
+        { label: '4', action: () => append('4') },
+        { label: '5', action: () => append('5') },
+        { label: '6', action: () => append('6') },
+        { label: '+', action: () => append('+'), cls: 'operator' },
+        { label: '1', action: () => append('1') },
+        { label: '2', action: () => append('2') },
+        { label: '3', action: () => append('3') },
+        { label: '±', action: () => special('sign'), cls: 'utility' },
+        { label: '0', action: () => append('0'), cls: 'zero' },
+        { label: '.', action: () => append('.') },
+        { label: '=', action: run, cls: 'equals' }
+      ];
+
+      return (
+        <main className="app">
+          <header className="heading">
+            <h1>🎄 CHRISTMAS CALCULATOR ✨</h1>
+            <p>Festive calculations with a little winter magic.</p>
+          </header>
+          <section className="calculator" aria-label="Christmas Calculator">
+            <div className="screen" aria-live="polite">
+              <div className="snowfall" aria-hidden="true"></div>
+              <div className="expression">{expression || 'Ready'}</div>
+              <div className="display">{display}</div>
+              <div className="message">{message}</div>
+            </div>
+            <div className="keys">
+              {buttons.map((button, index) => (
+                <button key={index} type="button" className={button.cls || ''}
+                  onClick={button.action} aria-label={button.aria || button.label}>
+                  {button.label}
+                </button>
+              ))}
+            </div>
+            <section className="history">
+              <div className="history-head">
+                <h2>Recent calculations</h2>
+                <button className="clear-history" onClick={() => setHistory([])} type="button">Clear history</button>
+              </div>
+              <div className="history-list">
+                {history.length ? history.map((item, i) => (
+                  <div className="history-item" key={i}>
+                    <span>{item.expression}</span><strong>{item.result}</strong>
+                  </div>
+                )) : <div className="empty">Your calculations will appear here.</div>}
+              </div>
+            </section>
+            <p className="hint">❄ Keyboard: 0–9, + − × / % · Enter = calculate · Backspace = delete · Esc = clear ❄</p>
+          </section>
+        </main>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
